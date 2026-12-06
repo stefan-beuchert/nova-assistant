@@ -44,19 +44,42 @@ BUILTIN_TOOLS = [
 
 # --- The allowlist -----------------------------------------------------------
 
+# Nexus MCP (`nexus-mcp` on the `atlas` network) is a single read-only endpoint that
+# serves *several* external data classes at one URL — calendar, recipes, tasks, notes
+# (ADR-0011/0013). Its tools are flat and un-prefixed (`list_events`, `list_recipes`, …).
+# This map is the ADR-0009/D3 allowlist *in Nova's own code*: it pins exactly which tools
+# belong to which class, so each class is mounted as its own namespaced, filtered source
+# and the set of classes Nova can reach is decided here — never by whatever the shared
+# endpoint happens to expose. Adding a class (or a tool to one) is a deliberate edit here;
+# Nexus's discovery tool `list_sources` is intentionally omitted (Nova's allowlist, not
+# Nexus's catalogue, is the authority). Vitae (medical) and photos have no Nexus module and
+# must never gain one.
+NEXUS_TOOLS: dict[str, set[str]] = {
+    "calendar": {"list_calendars", "list_events"},
+    "recipes": {"list_recipes", "get_recipe"},
+    "tasks": {"list_tasks", "get_task", "list_task_projects"},
+    "notes": {"list_notes", "get_note"},
+}
+
+
 def build_allowlisted_sources(config) -> list[McpSource]:
     """The ADR-0009 data-class allowlist: only explicitly configured sources are
-    ever mounted. Constellation (contacts) and Nexus (calendar) are the allowed
-    read-only sources. Vitae medical records and photos are intentionally absent
-    and must never be added here.
+    ever mounted. Constellation (contacts) and the four Nexus classes (calendar,
+    recipes, tasks, notes) are the allowed read-only sources. Vitae medical records
+    and photos are intentionally absent and must never be added here.
     """
     sources: list[McpSource] = []
     if getattr(config, "CONSTELLATION_MCP_URL", ""):
         sources.append(McpSource("constellation", config.CONSTELLATION_MCP_URL))
-    # Nexus calendar (2nd source, added 2026-11-25 with explicit user confirmation).
-    # Tools are namespaced calendar__* (e.g. calendar__list_events).
+    # Nexus MCP (one URL, several classes). Setting NEXUS_MCP_URL mounts every class in
+    # NEXUS_TOOLS, each as its own source filtered to just its tools and namespaced
+    # <class>__<tool> (e.g. recipes__get_recipe). Calendar was the first (2026-11-25);
+    # recipes/tasks/notes added 2026-12-06, both with explicit user confirmation (ADR-0013).
     if getattr(config, "NEXUS_MCP_URL", ""):
-        sources.append(McpSource("calendar", config.NEXUS_MCP_URL))
+        for data_class, tools in NEXUS_TOOLS.items():
+            sources.append(
+                McpSource(data_class, config.NEXUS_MCP_URL, allowed_tools=tools)
+            )
     return sources
 
 

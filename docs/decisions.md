@@ -126,3 +126,37 @@ it. Nova must be the client and relay the tools itself — which also keeps the 
 **Alternatives considered.** A persistent async MCP session shared across requests —
 rejected for the PoC: more moving parts (lifecycle, reconnect) for no meaningful gain at
 single-user volume; revisit if latency matters.
+
+---
+
+## D7 — One Nexus endpoint, one `McpSource` per data class, filtered in code (added 2026-12-06)
+
+**Decision.** Nexus MCP (`nexus-mcp`) serves **four** external data classes — calendar,
+recipes, tasks, notes — as a flat, un-prefixed tool surface at a **single** URL
+(`http://nexus-mcp:8000/mcp`). Nova does not mount that endpoint as one source. Instead a
+map in Nova's code (`src/agent/tools.NEXUS_TOOLS`) pins exactly which tool names belong to
+which class, and each class is mounted as its **own** `McpSource` against the same URL,
+with an `allowed_tools` filter that drops every tool not in its set at discovery
+(`src/agent/mcp_client.py`). Tools stay namespaced `<class>__<tool>` (e.g.
+`recipes__get_recipe`), so provenance is per class, not "nexus". Nexus's own `list_sources`
+discovery tool is intentionally not mounted — Nova's allowlist, not Nexus's catalogue, is
+the authority. Setting `NEXUS_MCP_URL` enables every class in the map.
+
+**Why.** D3 requires the data-class allowlist to live in **Nova's** code/config, not be
+delegated to whatever a shared endpoint happens to expose. A single endpoint serving many
+classes would otherwise collapse the allowlist to "all-or-nothing on the whole gateway"
+and move the per-class decision into Nexus's deployment. The per-class filter keeps the
+allowlist structural and in Nova (adding a class, or a tool to one, is a deliberate edit to
+`NEXUS_TOOLS`), gives honest per-class grounding chips, and corrects the earlier wiring
+where the single `calendar` source namespaced *every* Nexus tool as `calendar__*`.
+
+**Cost.** Nova now mirrors Nexus's tool names in `NEXUS_TOOLS`; a new Nexus tool is unseen
+until added here. That coupling is the point — new reach must be a conscious change in
+Nova. Discovery opens one short connection per class (four for Nexus); negligible at
+single-user volume (D6) and best-effort (a down endpoint mounts nothing).
+
+**Alternatives considered.** (a) One `McpSource("nexus", …)` carrying all four classes as
+`nexus__*` — one line, but weaker D3 (class choice delegated to Nexus) and loses per-class
+provenance; rejected. (b) A `NEXUS_SOURCES` env selector over the code map — more runtime
+control but more config surface for a single-user PoC; not needed now, and trivially added
+later since the map already exists.

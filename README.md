@@ -28,6 +28,8 @@ prompt text**. The model is not the control; the allowlist is.
 - **Constellation** — allowed (contacts; the first source, read-only).
 - **Nexus calendar** — allowed (read-only; added 2026-11-25 by explicit decision —
   ADR-0009 amendment owned upstream).
+- **Nexus recipes / tasks / notes** — allowed (read-only; Mealie / Vikunja / Memos via
+  Nexus MCP; added 2026-12-06 by explicit decision — ADR-0013, amendment owned upstream).
 - **Vitae (medical records) and photos** — **permanently denied** to any
   cloud-backed assistant. No tool reaching that data is ever mounted, so the
   boundary holds structurally rather than depending on the model declining to ask.
@@ -43,8 +45,10 @@ most important constraint on this repository.
 - A small server-rendered **web chat** at `nova.atlas`, behind Tailscale + Authentik.
 - An **agent loop** driving Anthropic Claude via tool-use.
 - Read-only data sources, each consumed through its own read-only **MCP server** (owned
-  by that repository — see Architecture): **Constellation** (contacts) and, since
-  2026-11-25, **Nexus** (calendar). Each addition is a deliberate allowlist decision.
+  by that repository — see Architecture): **Constellation** (contacts) and **Nexus MCP**,
+  which projects the calendar (since 2026-11-25) and the **recipes, tasks, and notes**
+  (Mealie / Vikunja / Memos, since 2026-12-06) at one endpoint. Each class is a deliberate
+  allowlist decision, pinned per-class in Nova's own code.
 - **Read-only, non-authoritative.** Nova suggests and retrieves; it never acts
   unattended. Any future write or outbound-messaging tool requires explicit
   human-in-the-loop confirmation.
@@ -133,7 +137,7 @@ app-owned half of the deployment contract.
 | `PORT` | Port the app listens on inside the container. |
 | `LOG_LEVEL` | Logging verbosity. |
 | `CONSTELLATION_MCP_URL` | Constellation's read-only MCP server on the `atlas` network — `http://constellation-mcp:8000/mcp` in production. An allowlisted data source Nova reads (contacts). Unset = source disabled (built-in tools only). |
-| `NEXUS_MCP_URL` | Nexus's read-only calendar MCP server on the `atlas` network — `http://nexus-mcp:8000/mcp` in production. The 2nd allowlisted data source (calendar: `list_events` / `list_calendars`; added 2026-11-25). Unset = source disabled. |
+| `NEXUS_MCP_URL` | Nexus's read-only MCP server on the `atlas` network — `http://nexus-mcp:8000/mcp` in production. One endpoint serving four allowlisted classes: calendar (`list_events` / `list_calendars`; 2026-11-25) and recipes / tasks / notes (Mealie / Vikunja / Memos; 2026-12-06). Which classes/tools Nova mounts is pinned in `src/agent/tools.NEXUS_TOOLS`; setting this URL enables them all. Unset = all four disabled. |
 
 No `POSTGRES_*` variables: the PoC is **stateless** and provisions no database (see
 `docs/decisions.md`). This table grows as the scaffold lands.

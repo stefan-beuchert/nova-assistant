@@ -37,14 +37,15 @@ each via its own explicit decision. Near-term, iterating on the chat UI.
 
 ## Open Questions for the Architect
 
-- **ADR-0009 needs amending for Nova's 2nd data source.** On 2026-11-25, with explicit
-  user confirmation, Nova mounted **Nexus's read-only calendar MCP server** (`nexus-mcp`
-  on the `atlas` network, tools `calendar__list_events` / `calendar__list_calendars`)
-  through the allowlist alongside Constellation. ADR-0009 (owned upstream in `atlas`)
-  still describes Constellation as the sole PoC source — please amend it to record
-  calendar as an allowed read-only class. Note the boundary rationale is unchanged:
-  Vitae (medical) and photos remain permanently denied. Nova cannot edit `atlas`/`nexus`
-  repos (CLAUDE.md §6), so this flows through you.
+- **ADR-0009 needs amending for Nova's added data sources.** With explicit user
+  confirmation, Nova has mounted, through the code allowlist alongside Constellation, all
+  four classes **Nexus MCP** serves at `http://nexus-mcp:8000/mcp`: **calendar** (2026-11-25)
+  and **recipes / tasks / notes** (Mealie / Vikunja / Memos; 2026-12-06, ADR-0013). ADR-0009
+  (owned upstream in `atlas`) still describes Constellation as the sole PoC source — please
+  amend it to record calendar, recipes, tasks, and notes as allowed read-only classes (the
+  ADR-0013 approvals land in ADR-0009). Boundary rationale unchanged: Vitae (medical) and
+  photos remain permanently denied — no such source exists in Nexus or Nova. Nova cannot
+  edit `atlas`/`nexus` repos (CLAUDE.md §6), so this flows through you.
 - **`nova.atlas` needs a browser-trusted TLS certificate (infra request).** The new
   voice-input (speech-to-text) feature uses the browser's `SpeechRecognition`, which
   the browser only permits in a **secure context**. `https://nova.atlas` is served over
@@ -76,6 +77,23 @@ Bootstrap leftovers are cleared: the `template/` scaffold folder and the Windows
 
 ## Changelog
 
+- 2026-12-06 (post-PoC — 3 more data sources) — Mounted **Nexus's recipes, tasks, and
+  notes** (Mealie / Vikunja / Memos) through the ADR-0009 allowlist, with explicit user
+  confirmation (CLAUDE.md §2; ADR-0013 — resolves the 2026-11-30 `ATLAS_REQUESTS.md` entry).
+  Nexus serves all four classes as a flat tool surface at the one `NEXUS_MCP_URL`, so rather
+  than mount the endpoint wholesale (which had namespaced *every* Nexus tool as `calendar__*`),
+  Nova now pins a class→tools map in code (`src/agent/tools.NEXUS_TOOLS`) and mounts one
+  **filtered** `McpSource` per class against the same URL — the ADR-0009/D3 allowlist stays in
+  Nova's code, tools get honest per-class namespaces (`recipes__get_recipe`, `tasks__list_tasks`,
+  `notes__get_note`), and `McpSource` gained an `allowed_tools` filter (`src/agent/mcp_client.py`).
+  Nexus's `list_sources` is intentionally not mounted. No new write/outbound path (read tools
+  only); Vitae/photos stay permanently absent. Recorded as **D7** in `docs/decisions.md`;
+  `.env.example` / `src/config.py` docstrings updated (no new env var — `NEXUS_MCP_URL` enables
+  all four). Verified offline with a stubbed MCP client: five sources mount, each class filtered
+  to just its tools, Nexus-disabled falls back to Constellation only. First live discovery
+  happens on the Pi once `RECIPES_TOKEN`/`TASKS_TOKEN`/`NOTES_TOKEN` are set in `nexus-mcp`'s
+  `.env` (the tools mount regardless; an unset token returns a clean error until then). ADR-0009
+  amendment owned upstream — flagged under Open Questions.
 - 2026-11-25 (post-PoC — deployed + STT fix) — The chat-UI and calendar-source
   changes below are **live on the Pi** and mostly working. One bug fixed on top: the
   voice-input mic button could **stick in the listening state** on a blocked mic, because
