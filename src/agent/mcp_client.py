@@ -20,11 +20,23 @@ logger = logging.getLogger(__name__)
 
 
 class McpSource:
-    """One allowlisted read-only MCP server (e.g. Constellation)."""
+    """One allowlisted read-only data class reached over an MCP server.
 
-    def __init__(self, name: str, url: str):
+    `name` is Nova's local namespace prefix for the class (contacts → `constellation`,
+    calendar/recipes/tasks/notes → the class name). `allowed_tools`, if given, is the
+    set of **un-namespaced** tool names this source may expose; any tool the server
+    offers that isn't in the set is dropped at discovery. That matters when one MCP
+    endpoint serves several data classes (Nexus serves four at one URL): each class is
+    mounted as its own `McpSource` against the same URL, filtered to just its tools, so
+    the ADR-0009/D3 allowlist of *classes* stays in Nova's own code — not delegated to
+    whatever the shared endpoint happens to expose. `None` means mount every tool the
+    server offers (the single-class case, e.g. Constellation).
+    """
+
+    def __init__(self, name: str, url: str, allowed_tools: set[str] | None = None):
         self.name = name
         self.url = url
+        self.allowed_tools = allowed_tools
 
     def list_tools(self) -> list[dict]:
         """Discover the source's tools as Anthropic tool definitions.
@@ -54,6 +66,7 @@ class McpSource:
                     "_tool": tool.name,
                 }
                 for tool in tools
+                if self.allowed_tools is None or tool.name in self.allowed_tools
             ]
 
     async def _call_tool(self, tool_name: str, args: dict | None) -> str:

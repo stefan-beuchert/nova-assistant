@@ -63,8 +63,12 @@ class Config:
     # is configured; adding one here is a deliberate CLAUDE.md §2 decision. Vitae
     # (medical) and photos are permanently absent and must never be added.
     CONSTELLATION_MCP_URL = os.environ.get("CONSTELLATION_MCP_URL", "")
-    # Nexus's read-only calendar MCP server (2nd source, added 2026-11-25 with
-    # explicit user confirmation; ADR-0009 amendment owned upstream by the Architect).
+    # Nexus MCP — one read-only endpoint serving four external data classes (calendar,
+    # recipes, tasks, notes) on the `atlas` network. Setting this mounts every class in
+    # `src/agent/tools.NEXUS_TOOLS`; which classes/tools Nova actually reaches is pinned
+    # in that code map (the ADR-0009/D3 allowlist), not by the endpoint. Calendar was the
+    # first (2026-11-25); recipes/tasks/notes added 2026-12-06, both with explicit user
+    # confirmation (ADR-0013). ADR-0009 amendments owned upstream by the Architect.
     NEXUS_MCP_URL = os.environ.get("NEXUS_MCP_URL", "")
 
     # Running-version stamp, set by deploy/deploy.sh via compose; surfaced at /version.
